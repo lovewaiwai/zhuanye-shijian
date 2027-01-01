@@ -1,0 +1,54 @@
+# 专业实践
+
+课程智慧教学平台，五人共同开发。当前包含 Vue 3 + TypeScript 首页、Spring Boot 健康检查、MyBatis-Plus、MySQL 初始表和 Flyway 迁移。业务功能按 [AGENTS.md](AGENTS.md) 分工开发。
+
+## 快速启动
+
+安装 JDK 17、Maven 3.9、Node.js 22.12+ 和 Git。以下命令在仓库根目录运行，Windows PowerShell 可用 npm.cmd 代替 npm。
+
+```sh
+git clone https://github.com/lovewaiwai/zhuanye-shijian.git
+cd zhuanye-shijian
+npm --prefix frontend ci
+```
+
+终端一运行后端。默认 local 模式关闭 JDBC，适合开发页面与无数据库接口。
+
+```sh
+mvn -f backend/pom.xml spring-boot:run
+```
+
+终端二运行前端。
+
+```sh
+npm --prefix frontend run dev
+```
+
+打开 http://localhost:5173 查看连接状态。Vite 将 /api 转发到 http://localhost:8080 。GET /api/health 预期返回 `{"status":"UP"}`，仅表示应用可响应。
+
+## 使用 MySQL 开发
+
+启动 Docker Desktop。在根目录复制 .env.example 为 .env，首次启动前将 MYSQL_PASSWORD 改成随机字母数字串。本机已有 .env 时沿用原文件。默认主机端口 3307。停止之前的后端，在 PowerShell 执行以下命令。
+
+```powershell
+docker compose up -d --wait
+Get-Content .env | ForEach-Object {
+    if ($_ -match '^(MYSQL_PASSWORD|MYSQL_PORT)=(.+)$') {
+        Set-Item "Env:$($Matches[1])" $Matches[2]
+    }
+}
+mvn.cmd -f backend/pom.xml spring-boot:run "-Dspring-boot.run.profiles=db"
+```
+
+macOS 或 Linux 在根目录执行 docker compose up -d --wait，将 MYSQL_PASSWORD 和 MYSQL_PORT 导出到当前终端，再执行 mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.profiles=db。
+
+db 模式启动时 Flyway 自动建表。库名和用户均为 teaching。用 docker compose stop 暂停数据库，数据卷保留。已有数据卷时修改 .env 不会同步更改数据库密码。
+
+## 提交前检查
+
+```sh
+npm --prefix frontend run build
+mvn -f backend/pom.xml clean verify
+```
+
+公共仓库接受分支和 PR。组员获得写权限后可直接推送自己的分支，也可以通过 Fork 提交 PR。

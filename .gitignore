@@ -1,0 +1,14 @@
+*.docx
+*.pptx
+~$*
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+target/
+.idea/
+*.iml
+*.log
+.DS_Store
+.vscode/
