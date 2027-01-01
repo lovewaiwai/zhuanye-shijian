@@ -22,6 +22,8 @@ onMounted(check)
     <h1>课程智慧教学平台</h1>
     <p role="status">{{ status }}</p>
     <ElButton type="primary" @click="check">重新检查</ElButton>
+    <router-link to="/experiments" style="margin-left:20px;color:#056c63">教师端 · 实验管理 →</router-link>
+    <router-link to="/student/experiments" style="margin-left:20px;color:#056c63">学生端 · 编程实验 →</router-link>
   </main>
 </template>
 
