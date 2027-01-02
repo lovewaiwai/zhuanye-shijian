@@ -1,0 +1,38 @@
+body:has(.portal) { margin:0; background:#f3f6fa }
+.portal { font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif; color:#193551; min-height:100vh }
+.portal * { box-sizing:border-box }
+.portal header,.portal .line,.portal .inline,.portal nav { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.portal header { background:#143957; color:white; justify-content:space-between; padding:18px 6% }
+.portal header strong { font-size:21px; margin-right:20px }
+.portal header span { color:#c9dced }
+.portal main { width:min(1120px,92%); margin:40px auto }
+.portal .welcome,.portal .columns { display:grid; grid-template-columns:1fr 1fr; gap:6vw; align-items:center }
+.portal .welcome { margin:12vh auto; max-width:960px }
+.portal small,.portal a { color:#116a68; font-weight:600 }
+.portal h1 { font-size:clamp(25px,4vw,38px); margin:6px 0 25px; letter-spacing:1px }
+.portal h2 { margin:0 auto 0 0; font-size:21px }
+.portal .panel { background:white; border:1px solid #dbe3ec; padding:clamp(16px,3vw,32px); border-radius:12px; margin-bottom:24px; min-width:0 }
+.portal label { display:grid; gap:5px; margin:15px 0; font-weight:500 }
+.portal input,.portal button,.portal textarea,.portal select { border:1px solid #bccbd9; padding:9px 13px; border-radius:6px; font:inherit; color:inherit; background:white; max-width:100%; min-width:0 }
+.portal textarea { width:100% }
+.portal button,.portal summary { cursor:pointer; color:#125859 }
+.portal button:hover { background:#ecf7f7 }
+.portal button.primary { background:#076b66; color:white; border-color:#076b66 }
+.portal button:disabled { opacity:.55 }
+.portal form button { margin:8px 8px 8px 0 }
+.portal .inline { margin:18px 0; align-items:end }
+.portal .inline>* { margin:0; flex:1 1 140px }
+.portal .group { display:inline-grid; gap:5px; text-align:left; margin:0 14px 12px 0; width:min(300px,100%); padding:18px; overflow-wrap:anywhere }
+.portal .group b { font-size:18px }
+.portal .group span { color:#516881 }
+.portal .scroll { overflow:auto; max-height:420px }
+.portal table { width:100%; border-collapse:collapse; white-space:nowrap }
+.portal td,.portal th { padding:10px; text-align:left; border-bottom:1px solid #e2e8f0 }
+.portal th { background:#eef4f8 }
+.portal [role=alert],.portal [role=status] { color:#813917; background:#fff3e4; padding:12px; overflow-wrap:anywhere }
+.portal details { margin:20px 0; padding:12px; background:#f5f9fb }
+@media(max-width:720px) {
+  .portal .welcome,.portal .columns { grid-template-columns:1fr; margin:20px auto }
+  .portal header span { display:none }
+  .portal main { margin:22px auto }
+}

@@ -52,3 +52,14 @@ mvn -f backend/pom.xml clean verify
 ```
 
 公共仓库接受分支和 PR。组员获得写权限后可直接推送自己的分支，也可以通过 Fork 提交 PR。
+## A 组账号和班级启动方法
+
+首页使用 db 配置加载登录、个人资料、账号管理和班级管理。按上节加载数据库变量。首次启动空库时，在 PowerShell 设置管理员初始密码。账号为 admin，已有管理员时启动参数不会覆盖密码。
+
+```powershell
+$env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('',(Read-Host '首次设置管理员密码，至少 8 个字符' -AsSecureString)).Password
+mvn.cmd -f backend/pom.xml clean package
+java -jar backend/target/teaching-0.1.0.jar --spring.profiles.active=db
+```
+
+另开终端运行 npm.cmd --prefix frontend run dev。访问首页注册教师即可建班。学生通过管理员建号或导入名单取得初始密码。课程绑定和权限校验见 [账号与班级联调文档](docs/identity.md)。默认 local 模式可继续使用实验演示入口。
