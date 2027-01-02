@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { api } from './api'
-import { me, errorText, roles, type User } from './modules/identity/account'
+import { useRouter } from 'vue-router'
+import { me, errorText, roles, type User, refreshUser, sessionMessage, localDemo } from './modules/identity/account'
 import Accounts from './modules/identity/Accounts.vue'
 import Classes from './modules/classes/Classes.vue'
 import './modules/identity/portal.css'
@@ -16,7 +17,11 @@ const email = ref('')
 const old = ref('')
 const notice = ref('')
 const busy = ref(false)
-const demo = ref(false)
+
+const router = useRouter()
+const entries = computed(() => router.getRoutes().filter(route =>
+  route.meta.menuTitle && me.value && route.meta.roles?.includes(me.value.role)
+))
 
 function update(u: User | null) {
   me.value = u
@@ -27,11 +32,11 @@ function update(u: User | null) {
   register.value = false
 }
 onMounted(async () => {
-  try { update((await api.get('/users/me')).data) }
-  catch (e: any) {
-    demo.value = e.response?.status === 404
-    if (!demo.value && e.response?.status !== 401) notice.value = errorText(e)
-  } finally { ready.value = true }
+  notice.value = sessionMessage.value
+  sessionMessage.value = ''
+  try { update(await refreshUser()) }
+  catch (e) { notice.value = errorText(e) }
+  finally { ready.value = true }
 })
 
 async function submit(action: string) {
@@ -74,7 +79,7 @@ async function submit(action: string) {
   </header>
   <main>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <section v-if="demo" class="panel">
+    <section v-if="localDemo" class="panel">
       <h1>本地演示</h1><p>账号与班级管理需要使用 db 模式启动后端。</p>
       <router-link to="/experiments">教师实验管理</router-link> · <router-link to="/student/experiments">学生编程实验</router-link>
     </section>
@@ -84,7 +89,7 @@ async function submit(action: string) {
       <form class="panel" @submit.prevent="submit(register ? 'register' : 'login')">
         <h2>{{ register ? '教师注册' : '登录课堂' }}</h2>
         <label>账号<input required v-model.trim="username" autocomplete="username" placeholder="教师账号、学号或管理员账号"></label>
-        <label v-if="register">姓名<input required v-model.trim="name"></label>
+        <label v-if="register">姓名<input maxlength="64" required v-model.trim="name"></label>
         <label>密码<input required type="password" v-model="password" :autocomplete="register?'new-password':'current-password'" placeholder="至少 8 个字符"></label>
         <button class="primary" :disabled="busy">{{register?'注册':'登录'}}</button>
         <button type="button" @click="register=!register;password=notice=''">{{register?'返回登录':'注册教师账号'}}</button>
@@ -110,7 +115,9 @@ async function submit(action: string) {
       <template v-else>
         <Accounts v-if="me.role==='ADMIN'" />
         <Classes :user="me" />
-        <p v-if="me.role!=='ADMIN'"><router-link :to="me.role==='TEACHER'?'/experiments':'/student/experiments'">实验教学（需启用实验服务） →</router-link></p>
+        <p v-for="item in entries" :key="item.path">
+          <router-link :to="item.path">{{item.meta.menuTitle}} →</router-link>
+        </p>
       </template>
     </template>
   </main>

@@ -48,7 +48,11 @@ const error=ref('')
 const busy=ref(false)
 const manage=computed(()=>user.role==='ADMIN'||detail.value?.teacherId===user.id)
 const courses=computed(()=>detail.value?.courses.filter(c=>user.role==='ADMIN'||c.teacherId===user.id) || [])
-const grades=computed(()=>Array.from(new Set(groups.value.map(g=>g.grade))))
+const majors=computed(()=>[...new Set(['计算机科学与技术','软件工程','人工智能','数据科学与大数据技术',...groups.value.map(g=>g.major).filter(Boolean)])])
+const visible=computed(()=>groups.value.filter(g=>
+  [g.name,g.major,g.teacherName,String(g.grade)].some(text=>text?.toLowerCase().includes(query.value.toLowerCase()))
+))
+const grades=computed(()=>Array.from(new Set(visible.value.map(g=>g.grade))))
 async function run(fn:()=>Promise<void>) {
   if (busy.value) return
   busy.value=true
@@ -125,25 +129,28 @@ onMounted(()=>run(load))
     <h2>{{detail?detail.name:'我的班级'}}</h2>
     <button v-if="detail" :disabled="busy" @click="back">返回列表</button>
     <template v-else>
-      <input v-model.trim="query" placeholder="查找班级或专业">
+      <input v-model.trim="query" placeholder="按班级、年级、专业或班主任查找" aria-label="查找班级">
       <button v-if="user.role!=='STUDENT'" class="primary" @click="edit=!edit">{{edit?'取消':'创建班级'}}</button>
     </template>
   </div>
   <p role="alert" v-if="error">{{error}}</p>
   <template v-if="!detail">
     <form v-if="edit" class="inline" @submit.prevent="run(create)">
-      <label>入学年级<input type="number" required min="1900" max="2200" v-model.number="form.grade"></label>
-      <label>专业<input required v-model.trim="form.major" placeholder="计算机科学与技术"></label>
-      <label>班级名称<input required v-model.trim="form.name" placeholder="一班"></label>
+      <label>入学年级<input list="class-grades" type="number" required min="1900" max="2200" v-model.number="form.grade"></label>
+      <datalist id="class-grades"><option v-for="y in 9" :key="y" :value="new Date().getFullYear()+2-y" /></datalist>
+      <datalist id="class-majors"><option v-for="m in majors" :key="m" :value="m" /></datalist>
+      <label>专业<input list="class-majors" maxlength="64" required v-model.trim="form.major" placeholder="计算机科学与技术"></label>
+      <label>班级名称<input maxlength="128" required v-model.trim="form.name" placeholder="一班"></label>
       <label>班主任<select v-model="form.teacherId" required :disabled="user.role==='TEACHER'">
         <option v-for="t in teachers" :key="t.id" :value="t.id">{{t.displayName}} ({{t.username}})</option>
       </select></label>
       <button class="primary" :disabled="busy">保存班级</button>
     </form>
     <p v-if="!groups.length">暂无班级</p>
+    <p v-else-if="!visible.length">没有匹配的班级，请调整查询条件。</p>
     <template v-for="grade in grades" :key="grade">
       <h3>{{grade}} 级</h3>
-      <button class="group" v-for="g in groups.filter(x=>x.grade===grade && (x.name+x.major).includes(query))" :key="g.id" @click="run(()=>open(g.id))">
+      <button class="group" v-for="g in visible.filter(x=>x.grade===grade)" :key="g.id" @click="run(()=>open(g.id))">
         <b>{{g.name}} · {{g.major}}</b><span>班主任 {{g.teacherName || '待分配'}}　{{g.studentCount}} 人</span>
         <span>建于 {{g.createdAt.slice(0,10)}}</span>
       </button>

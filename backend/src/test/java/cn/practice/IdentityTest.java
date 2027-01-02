@@ -60,10 +60,27 @@ class IdentityTest {
         long id=call(owner,"POST","/classes",form,200).get("id").asLong();
         String path="/classes/"+id;
         call(other,"GET",path,null,403);
+        var choices=call(other,"GET","/classes/options",null,200);
+        var option=java.util.stream.StreamSupport.stream(choices.spliterator(),false)
+            .filter(g->g.get("id").asLong()==id).findFirst().orElseThrow();
+        assertEquals(Set.of("id","name","grade","major","teacherName"),json.convertValue(option,Map.class).keySet());
+        call(new MockHttpSession(),"GET","/classes/options",null,401);
         call(owner,"GET","/users",null,403);
         db.update("INSERT INTO course(name,teacher_id) VALUES(?,?)","程序设计基础",teacherId);
         long course=db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
         db.update("INSERT INTO course_class(course_id,class_id) VALUES(?,?)",course,id);
+        String scope=path+"/courses/"+course+"/access";
+        call(new MockHttpSession(),"GET",scope,null,401);
+        call(owner,"GET",scope,null,200);
+        call(other,"GET",scope,null,403);
+        var delegated=teacher("d"+suffix);
+        long assigned=call(delegated,"GET","/users/me",null,200).get("id").asLong();
+        db.update("INSERT INTO course(name,teacher_id) VALUES(?,?)","循环练习",assigned);
+        long delegatedId=db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+        db.update("INSERT INTO course_class(course_id,class_id) VALUES(?,?)",delegatedId,id);
+        call(owner,"GET",path+"/courses/"+delegatedId+"/access",null,403);
+        call(delegated,"GET",path+"/courses/"+delegatedId+"/access",null,200);
+        call(delegated,"GET",path,null,200);
         var row=Map.of("username","s"+suffix,"displayName","学生甲");
         var batch=Map.of("courseId",course,"students",List.of(row,row));
         String preview=path+"/imports/preview";
@@ -75,7 +92,8 @@ class IdentityTest {
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM app_user WHERE username=?",Integer.class,row.get("username")));
         assertTrue(call(owner,"GET",path,null,200).get("students").isEmpty());
         call(owner,"POST",preview,Map.of("courseId",course+1,"students",List.of(row)),403);
-        call(owner,"POST",preview,Map.of("courseId",course,"students",Collections.nCopies(201,row)),400);
+        var oversized=call(owner,"POST",preview,Map.of("courseId",course,"students",Collections.nCopies(201,row)),400);
+        assertTrue(oversized.get("message").asText().contains("200"));
         var invalid=Map.of("courseId",course,"students",List.of(
             Map.of("username","!", "displayName","格式错误"),
             Map.of("username","t"+suffix, "displayName","教师"),
@@ -93,11 +111,21 @@ class IdentityTest {
         String temp=result.get(0).get("password").asText();
         var student=login(row.get("username"),temp);
         call(student,"GET","/classes",null,403);
+        call(student,"GET",scope,null,403);
         call(student,"PUT","/users/me",Map.of("displayName","未改密用户"),403);
         call(student,"PUT","/users/me/password",Map.of("oldPassword",temp,"password",password),200);
         student=login(row.get("username"),password);
         assertTrue(call(student,"GET",path,null,200).get("students").isEmpty());
         call(student,"POST",path+"/imports",batch,403);
+        var identity=call(student,"GET",scope,null,200);
+        assertEquals("STUDENT",identity.get("role").asText());
+        assertEquals(course,identity.get("courseId").asLong());
+        assertEquals(id,identity.get("classId").asLong());
+        assertEquals(call(student,"GET","/users/me",null,200).get("id"),identity.get("userId"));
+        assertFalse(identity.has("email"));
+        call(delegated,"POST",path+"/imports/preview",batch,403);
+        call(delegated,"POST",path+"/imports/preview",Map.of("courseId",delegatedId,"students",List.of(row)),200);
+        call(delegated,"DELETE",path+"/students/"+identity.get("userId").asLong(),null,403);
         call(student,"POST",preview,batch,403);
         var second=call(owner,"POST","/classes",Map.of("grade",2026,"major","计算机","teacherId",teacherId,"name","二班"),200);
         String secondPath="/classes/"+second.get("id").asLong();
@@ -108,6 +136,7 @@ class IdentityTest {
         call(other,"DELETE",link,null,403);
         call(owner,"DELETE",link,null,200);
         call(student,"GET",path,null,403);
+        call(student,"GET",scope,null,403);
         call(owner,"POST",path+"/students",row,200);
         assertEquals(1,call(student,"GET","/classes",null,200).size());
     }
@@ -139,5 +168,41 @@ class IdentityTest {
         call(fresh,"PUT","/users/me",Map.of("displayName","新名字","email","demo@example.com"),200);
         assertEquals("demo@example.com",call(fresh,"GET","/users/me",null,200).get("email").asText());
         call(fresh,"DELETE","/sessions/current",null,200);
+    }
+
+    @Test
+    void registrationProfileAndClassLifecycle() throws Exception {
+        var adminName="root"+suffix;
+        accounts.create(adminName,"测试管理员","ADMIN",password,false);
+        var admin=login(adminName,password);
+        var teacherCode="q"+suffix;
+        var teacher=teacher(teacherCode);
+        var teacherId=call(teacher,"GET","/users/me",null,200).get("id").asLong();
+        var duplicate=Map.of("username",teacherCode,"password",password,"displayName","同名账号");
+        call(new MockHttpSession(),"POST","/teachers",duplicate,409);
+        var group=Map.of("grade",2026,"major","计算机","name","专业实践二班","teacherId",teacherId);
+        long classId=call(admin,"POST","/classes",group,200).get("id").asLong();
+        String uri="/classes/"+classId;
+        var info=call(teacher,"GET",uri,null,200);
+        assertEquals(2026,info.get("grade").asInt());
+        assertEquals(teacherId,info.get("teacherId").asLong());
+        assertEquals("计算机",info.get("major").asText());
+        assertEquals(0,info.get("studentCount").asInt());
+        assertTrue(info.hasNonNull("createdAt"));
+        call(admin,"POST","/users",Map.of("username","z"+suffix,"role","STUDENT","displayName","演示新生","password",password),200);
+        var student=login("z"+suffix,password);
+        var row=Map.of("username","z"+suffix);
+        call(teacher,"POST",uri+"/students",row,200);
+        call(teacher,"POST",uri+"/students",row,200);
+        assertEquals(1,call(teacher,"GET",uri,null,200).get("studentCount").asInt());
+        call(student,"GET",uri,null,403);
+        call(student,"GET","/classes/teachers",null,403);
+        call(student,"GET","/classes/options",null,403);
+        call(teacher,"POST","/users",duplicate,403);
+        call(admin,"POST","/classes",Map.of("teacherId",teacherId,"grade",0,"major","计算机","name","一班"),400);
+        call(admin,"POST","/classes",Map.of("teacherId",teacherId,"grade",2026,"major","","name","一班"),400);
+        call(teacher,"PUT","/users/me",Map.of("displayName","教师甲","email","bad-email"),400);
+        call(teacher,"PUT","/users/me/password",Map.of("oldPassword","invalid","password",password),400);
+        call(teacher,"GET","/users/me",null,200);
     }
 }

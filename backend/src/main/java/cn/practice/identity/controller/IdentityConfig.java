@@ -33,6 +33,20 @@ public class IdentityConfig implements WebMvcConfigurer {
         return org.springframework.http.ResponseEntity.status(ex.getStatusCode()).body(Map.of("message",ex.getReason()));
     }
 
+    @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
+    @ResponseStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
+    public Map<String,String> invalidForm(org.springframework.web.bind.MethodArgumentNotValidException ex) {
+        var field=ex.getBindingResult().getFieldError();
+        String tip=field==null ? "请检查输入" : switch(field.getField()) {
+            case "students" -> "请提供 1 至 200 行学生信息";
+            case "grade" -> "请填写有效的入学年级";
+            case "major" -> "请填写专业，最多 64 个字符";
+            case "name" -> "请填写班级名称，最多 128 个字符";
+            default -> "请检查表单字段";
+        };
+        return Map.of("message",tip);
+    }
+
     @ExceptionHandler(DuplicateKeyException.class)
     @ResponseStatus(org.springframework.http.HttpStatus.CONFLICT)
     public Map<String,String> duplicate() { return Map.of("message","账号或班级已存在，请核对后重试"); }

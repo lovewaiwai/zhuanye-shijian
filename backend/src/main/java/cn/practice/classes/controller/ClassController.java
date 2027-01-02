@@ -32,6 +32,17 @@ public class ClassController {
     public record Batch(Long courseId, @NotEmpty @Size(max=200) List<@NotNull Student> students) {}
     public record Result(String username,String status,String password) {}
 
+    // 选课只需班级基本信息。绑定前不向其他教师返回名单或课程详情。
+    @GetMapping("/options")
+    public List<Map<String,Object>> options() {
+        access.require("ADMIN","TEACHER");
+        return db.queryForList("""
+            SELECT t.id,t.name,t.grade,t.major,u.display_name AS teacherName
+            FROM teaching_class t LEFT JOIN app_user u ON u.id=t.teacher_id
+            ORDER BY t.grade DESC,t.major,t.name,t.id
+            """);
+    }
+
     @GetMapping("/teachers")
     public List<Map<String,Object>> teachers() {
         access.require("ADMIN","TEACHER");
@@ -91,6 +102,14 @@ public class ClassController {
                 """,Boolean.class,id,user.id()))) return;
         }
         throw new ResponseStatusException(FORBIDDEN,"无权操作该班级");
+    }
+
+    public record CourseAccess(long courseId,long classId,long userId,String role) {}
+
+    @GetMapping("/{id}/courses/{courseId}/access")
+    public CourseAccess courseAccess(@PathVariable long id,@PathVariable long courseId) {
+        var viewer=access.checkCourse(courseId,id);
+        return new CourseAccess(courseId,id,viewer.id(),viewer.role());
     }
 
     @GetMapping("/{id}")

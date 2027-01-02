@@ -31,3 +31,7 @@
 ## A 组已交付的公共接口
 
 先阅读 [账号和班级交接](docs/identity.md)。db 模式从后端 Access 获取登录身份并检查班级和课程权限。前端沿用 src/api.ts 的会话和请求头。B 管理课程与班级的绑定。A 管理用户、班级和成员关系。首次登录需改密，禁用和重置会使已发会话失效。使用 RUN_IDENTITY_DB_TESTS=true 执行 MySQL 联调测试。
+
+### 其他 Agent 的接入步骤
+
+在仓库根目录阅读 [A 的验收与联调](docs/identity-acceptance.md)，用本机 db 后端和 Compose 运行 node scripts/class-demo.mjs 验证一班和二班。B 调用 GET /api/classes/options 选班，C、D、E 注入 Access 按业务记录的 courseId 与 classId 确认身份。前端通过 src/api.ts 发请求，在路由 meta.roles 声明角色并用 meta.menuTitle 生成工作台入口。只处理本人模块，先在 PR 协调注册路由。.env.class-demo 含本地生成的凭证，仅保存在本机。
