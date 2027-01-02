@@ -1,6 +1,6 @@
 # 专业实践
 
-课程智慧教学平台，五人共同开发。当前包含 Vue 3 + TypeScript 首页、Spring Boot 健康检查、MyBatis-Plus、MySQL 初始表和 Flyway 迁移。业务功能按 [AGENTS.md](AGENTS.md) 分工开发。
+课程智慧教学平台，五人共同开发。账号、班级与成员管理使用 db 模式，本地演示沿用 local 模式。业务分工见 [AGENTS.md](AGENTS.md)。
 
 ## 快速启动
 
@@ -52,3 +52,25 @@ mvn -f backend/pom.xml clean verify
 ```
 
 公共仓库接受分支和 PR。组员获得写权限后可直接推送自己的分支，也可以通过 Fork 提交 PR。
+
+## A 组账号和班级启动方法
+
+首页使用 db 配置加载登录、个人资料、账号管理和班级管理。按上节加载数据库变量。首次启动空库时，在 PowerShell 设置管理员初始密码。账号为 admin，已有管理员时启动参数不会覆盖密码。
+
+```powershell
+$env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('',(Read-Host '首次设置管理员密码，至少 8 个字符' -AsSecureString)).Password
+mvn.cmd -f backend/pom.xml clean package
+java -jar backend/target/teaching-0.1.0.jar --spring.profiles.active=db
+```
+
+另开终端运行 npm.cmd --prefix frontend run dev。访问首页注册教师即可建班。学生通过管理员建号或导入名单取得初始密码。课程绑定和权限校验见 [账号与班级联调文档](docs/identity.md)。默认 local 模式可继续使用实验演示入口。
+
+## 五人联调的本地账号和双班级
+
+先按上节启动本机 Compose MySQL 和 db 后端。Node.js 在根目录执行以下命令，生成一个演示教师、两个学生、两个班和仅关联一班的课程，并检查跨班权限。密码保存在 Git 忽略的本机文件 .env.class-demo，终端仅显示账号与资源编号。脚本会保留演示数据。
+
+```sh
+node scripts/class-demo.mjs
+```
+
+[浏览器验收与组员接入示例](docs/identity-acceptance.md) 包含三角色流程、选班接口、课程权限和数据库回归测试命令。
