@@ -36,6 +36,7 @@ S002,学生乙
 |GET /classes/{id}|班级基本信息、courses 和 students。学生端隐藏名单|
 |POST /classes/{id}/students|提交 username 关联已有学生|
 |DELETE /classes/{id}/students/{studentId}|仅移除班级成员关系，studentId 是用户主键|
+|POST /classes/{id}/imports/preview|与导入请求相同。返回逐行预检结果，无账号和名单写入，password 为空|
 |POST /classes/{id}/imports|提交 courseId 与 students 数组，每行返回 username、status 和新账号的 password|
 
 登录响应示例（省略可选字段）
@@ -67,3 +68,10 @@ npm.cmd --prefix frontend run build
 A 完成会话与账号、班级成员管理和批量导入。使用 MySQL 和 MockMvc 检查跨班访问、名单去重、首次改密及移除后的访问权限。Chrome 验证教师注册、登录、建班、刷新和管理员登录。Chrome 还使用本地临时绑定的演示课验证了重复学号导入、学生首登改密、重新登录和 390 像素宽度的班级详情。联调依赖 B 提供课程关联数据。下次协作检查各模块对相同课程和不同班级的权限处理。
 
 ![演示班级详情](identity-class.png)
+## 导入预检与跨班验收
+
+在班级详情展开按课程批量导入，先选择本人授课的课程。粘贴学号和姓名或上传 UTF-8 文件（上限 256 KB），点击预检名单。空行跳过，行号按原文保留。预检显示待创建、待关联和跳过原因。名单或课程一旦变更，需重新预检。确认后服务端重新校验权限和名单，以最终逐行结果为准。学号不区分大小写，重复导入不会重置旧密码。班主任可按学号或姓名搜索班级名单。
+
+![重复学号预检](identity-preview.png)
+
+本轮开发记录（2027 年 1 月 2 日）。MockMvc 在 MySQL 上验证预检不写库、201 行拒绝、无权教师及学生访问拒绝、一班课程向二班导入失败和首次改密前禁止更新资料。Chrome 使用演示课验证了修改输入后的预检失效、重复行只创建一名学生、搜索与首登改密。跨模块联调仍需 B 的真实课程页面。下一步由 E 复核 PR #2，结合 B 生成的课程再次检查权限。

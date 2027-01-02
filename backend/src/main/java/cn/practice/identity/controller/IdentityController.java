@@ -69,7 +69,7 @@ public class IdentityController {
 
     @PutMapping("/users/me")
     public User profile(@RequestBody Input input) {
-        var user=access.current();
+        var user=access.require("ADMIN","TEACHER","STUDENT");
         if (input.displayName()==null || input.displayName().isBlank() || input.displayName().length()>64
             || input.email()!=null && (input.email().length()>128 || !input.email().matches("^$|[^@\\s]+@[^@\\s]+\\.[^@\\s]+")))
             throw new ResponseStatusException(BAD_REQUEST,"姓名或邮箱格式错误");

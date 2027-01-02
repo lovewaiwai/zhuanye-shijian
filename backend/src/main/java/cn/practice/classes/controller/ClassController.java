@@ -71,21 +71,31 @@ public class ClassController {
         };
     }
 
-    private void authorize(long id, boolean write, Long course) {
+    private enum Operation { VIEW, MANAGE, PREVIEW, IMPORT }
+
+    private void authorize(long id, Operation operation, Long course) {
+        boolean write=operation==Operation.MANAGE || operation==Operation.IMPORT;
         var user=access.require("ADMIN","TEACHER","STUDENT");
-        var owners=db.queryForList("SELECT teacher_id FROM teaching_class WHERE id=?",Long.class,id);
+        var owners=db.queryForList("SELECT teacher_id FROM teaching_class WHERE id=?"+(write ? " FOR UPDATE" : ""),Long.class,id);
         if (owners.isEmpty()) throw new ResponseStatusException(NOT_FOUND,"未找到班级");
-        if (course!=null) {
+        if (operation==Operation.IMPORT || operation==Operation.PREVIEW) {
+            if (course==null) throw new ResponseStatusException(BAD_REQUEST,"请选择课程");
             access.checkCourse(course,id);
             if (!user.role().equals("STUDENT")) return;
         } else if (user.role().equals("ADMIN") || Objects.equals(owners.get(0),user.id())) return;
-        if (!write && list().stream().anyMatch(c->((Number)c.get("id")).longValue()==id)) return;
+        if (operation==Operation.VIEW) {
+            if (user.role().equals("STUDENT") && access.member(id,user.id())) return;
+            if (user.role().equals("TEACHER") && Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM course_class cc JOIN course c ON c.id=cc.course_id
+                WHERE cc.class_id=? AND c.teacher_id=?)
+                """,Boolean.class,id,user.id()))) return;
+        }
         throw new ResponseStatusException(FORBIDDEN,"无权操作该班级");
     }
 
     @GetMapping("/{id}")
     public Map<String,Object> detail(@PathVariable long id) {
-        authorize(id,false,null);
+        authorize(id,Operation.VIEW,null);
         var data=db.queryForMap(SUMMARY+" WHERE t.id=?",id);
         boolean student=access.current().role().equals("STUDENT");
         data.put("students",student ? List.of() : db.queryForList("""
@@ -99,27 +109,37 @@ public class ClassController {
     }
 
     @DeleteMapping("/{id}/students/{studentId}")
+    @Transactional
     public void remove(@PathVariable long id,@PathVariable long studentId) {
-        authorize(id,true,null);
+        authorize(id,Operation.MANAGE,null);
         if (db.update("DELETE FROM class_student WHERE class_id=? AND student_id=?",id,studentId)==0)
             throw new ResponseStatusException(NOT_FOUND,"该学生不在班级中");
     }
 
     @PostMapping("/{id}/students")
+    @Transactional
     public List<Result> link(@PathVariable long id,@RequestBody Student student) {
-        authorize(id,true,null);
-        return importRows(id,List.of(student),false);
+        authorize(id,Operation.MANAGE,null);
+        return importRows(id,List.of(student),Operation.MANAGE);
+    }
+
+    @PostMapping("/{id}/imports/preview")
+    @Transactional(readOnly=true)
+    public List<Result> preview(@PathVariable long id,@Valid @RequestBody Batch batch) {
+        authorize(id,Operation.PREVIEW,batch.courseId());
+        return importRows(id,batch.students(),Operation.PREVIEW);
     }
 
     @PostMapping("/{id}/imports")
     @Transactional
     public List<Result> batch(@PathVariable long id,@Valid @RequestBody Batch batch) {
-        if (batch.courseId()==null) throw new ResponseStatusException(BAD_REQUEST,"请选择课程");
-        authorize(id,true,batch.courseId());
-        return importRows(id,batch.students(),true);
+        authorize(id,Operation.IMPORT,batch.courseId());
+        return importRows(id,batch.students(),Operation.IMPORT);
     }
 
-    private List<Result> importRows(long id,List<Student> rows,boolean create) {
+    private List<Result> importRows(long id,List<Student> rows,Operation operation) {
+        boolean preview=operation==Operation.PREVIEW;
+        boolean create=operation!=Operation.MANAGE;
         var seen=new HashSet<String>();
         var results=new ArrayList<Result>();
         for (var row:rows) {
@@ -141,6 +161,10 @@ public class ClassController {
                     results.add(new Result(code,create ? "新生需填写有效姓名" : "学生账号不存在",null));
                     continue;
                 }
+                if (preview) {
+                    results.add(new Result(code,"待创建",null));
+                    continue;
+                }
                 temp=accounts.temporary();
                 studentId=accounts.create(code,name,"STUDENT",temp,true);
             } else {
@@ -153,6 +177,10 @@ public class ClassController {
             }
             if (access.member(id,studentId)) {
                 results.add(new Result(code,"已在班中",null));
+                continue;
+            }
+            if (preview) {
+                results.add(new Result(code,"待关联",null));
                 continue;
             }
             db.update("INSERT INTO class_student(class_id,student_id) VALUES(?,?)",id,studentId);

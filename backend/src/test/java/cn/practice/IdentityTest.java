@@ -66,6 +66,23 @@ class IdentityTest {
         db.update("INSERT INTO course_class(course_id,class_id) VALUES(?,?)",course,id);
         var row=Map.of("username","s"+suffix,"displayName","学生甲");
         var batch=Map.of("courseId",course,"students",List.of(row,row));
+        String preview=path+"/imports/preview";
+        call(other,"POST",preview,batch,403);
+        var check=call(owner,"POST",preview,batch,200);
+        assertEquals("待创建",check.get(0).get("status").asText());
+        assertTrue(check.get(1).get("status").asText().contains("重复"));
+        assertTrue(check.get(0).path("password").asText("").isEmpty());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM app_user WHERE username=?",Integer.class,row.get("username")));
+        assertTrue(call(owner,"GET",path,null,200).get("students").isEmpty());
+        call(owner,"POST",preview,Map.of("courseId",course+1,"students",List.of(row)),403);
+        call(owner,"POST",preview,Map.of("courseId",course,"students",Collections.nCopies(201,row)),400);
+        var invalid=Map.of("courseId",course,"students",List.of(
+            Map.of("username","!", "displayName","格式错误"),
+            Map.of("username","t"+suffix, "displayName","教师"),
+            Map.of("username","blank"+suffix,"displayName","")));
+        var rejected=call(owner,"POST",preview,invalid,200);
+        assertEquals(3,rejected.size());
+        rejected.forEach(r->assertFalse(r.get("status").asText().startsWith("待")));
         call(other,"POST",path+"/imports",batch,403);
         var result=call(owner,"POST",path+"/imports",batch,200);
         assertTrue(result.get(0).get("password").isTextual());
@@ -76,10 +93,17 @@ class IdentityTest {
         String temp=result.get(0).get("password").asText();
         var student=login(row.get("username"),temp);
         call(student,"GET","/classes",null,403);
+        call(student,"PUT","/users/me",Map.of("displayName","未改密用户"),403);
         call(student,"PUT","/users/me/password",Map.of("oldPassword",temp,"password",password),200);
         student=login(row.get("username"),password);
         assertTrue(call(student,"GET",path,null,200).get("students").isEmpty());
         call(student,"POST",path+"/imports",batch,403);
+        call(student,"POST",preview,batch,403);
+        var second=call(owner,"POST","/classes",Map.of("grade",2026,"major","计算机","teacherId",teacherId,"name","二班"),200);
+        String secondPath="/classes/"+second.get("id").asLong();
+        call(student,"GET",secondPath,null,403);
+        call(owner,"POST",secondPath+"/imports",batch,403);
+        call(owner,"POST",secondPath+"/imports/preview",batch,403);
         String link=path+"/students/"+students.get(0).get("id").asLong();
         call(other,"DELETE",link,null,403);
         call(owner,"DELETE",link,null,200);
@@ -94,7 +118,7 @@ class IdentityTest {
         mvc.perform(post("/api/teachers").contentType("application/json").content("{}"))
             .andExpect(status().isForbidden());
         var adminCode="a"+suffix;
-        accounts.create(adminCode,"?????","ADMIN",password,false);
+        accounts.create(adminCode,"测试管理员","ADMIN",password,false);
         var admin=login(adminCode,password);
         var user=teacher(code);
         long uid=call(user,"GET","/users/me",null,200).get("id").asLong();
@@ -112,7 +136,7 @@ class IdentityTest {
         call(reset,"PUT","/users/me/password",Map.of("oldPassword",temp,"password",password),200);
         var fresh=login(code,password);
         assertFalse(call(fresh,"GET","/users/me",null,200).get("mustChange").asBoolean());
-        call(fresh,"PUT","/users/me",Map.of("displayName","???","email","demo@example.com"),200);
+        call(fresh,"PUT","/users/me",Map.of("displayName","新名字","email","demo@example.com"),200);
         assertEquals("demo@example.com",call(fresh,"GET","/users/me",null,200).get("email").asText());
         call(fresh,"DELETE","/sessions/current",null,200);
     }
